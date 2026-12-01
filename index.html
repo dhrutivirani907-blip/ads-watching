@@ -6,16 +6,18 @@
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Ads Counter</title>
 
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
 <style>
 * {
-  box-sizing: border-box;
   margin: 0;
   padding: 0;
+  box-sizing: border-box;
 }
 
 body {
   font-family: Arial, sans-serif;
-  background: #f3f4f6;
+  background: #f4f5f7;
   min-height: 100vh;
   display: flex;
   align-items: center;
@@ -23,135 +25,303 @@ body {
   padding: 20px;
 }
 
-.container {
+.app {
   width: 100%;
-  max-width: 380px;
+  max-width: 390px;
   text-align: center;
 }
 
-h2 {
+.logo {
+  font-size: 28px;
+  font-weight: 900;
   color: #222;
-  margin-bottom: 25px;
-  font-size: 25px;
+  margin-bottom: 35px;
+  letter-spacing: 1px;
 }
 
-.counter-box {
-  background: white;
-  border-radius: 20px;
-  padding: 35px 20px;
-  box-shadow: 0 8px 30px rgba(0,0,0,0.06);
+.counter {
+  background: #fff;
   border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  padding: 40px 20px;
+  box-shadow: 0 10px 35px rgba(0,0,0,.05);
 }
 
-.counter-box p {
-  color: #777;
-  font-size: 15px;
-  margin-bottom: 12px;
+.counter-label {
+  color: #888;
+  font-size: 14px;
+  font-weight: bold;
+  letter-spacing: 1px;
 }
 
-#count {
-  font-size: 55px;
-  font-weight: 800;
+.count {
+  font-size: 65px;
+  font-weight: 900;
   color: #222;
+  margin-top: 15px;
 }
 
 .watch-btn {
+  margin-top: 25px;
   width: 100%;
-  margin-top: 22px;
-  padding: 18px;
+  height: 62px;
   border: none;
-  border-radius: 14px;
+  border-radius: 15px;
   background: #f5bd35;
   color: #222;
-  font-size: 17px;
-  font-weight: bold;
+  font-size: 18px;
+  font-weight: 900;
   cursor: pointer;
 }
 
-.watch-btn:active {
-  transform: scale(0.98);
+.watch-btn:disabled {
+  opacity: .6;
 }
 
-#status {
+.status {
   margin-top: 18px;
-  font-size: 14px;
-  color: #777;
-  min-height: 20px;
+  color: #888;
+  font-size: 13px;
 }
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 25px;
+  z-index: 1000;
+}
+
+.popup {
+  width: 100%;
+  max-width: 320px;
+  background: white;
+  padding: 30px 20px;
+  border-radius: 22px;
+  text-align: center;
+  animation: show .2s ease;
+}
+
+@keyframes show {
+  from { transform: scale(.85); opacity: 0; }
+  to { transform: scale(1); opacity: 1; }
+}
+
+.popup-icon {
+  font-size: 55px;
+  margin-bottom: 15px;
+}
+
+.popup h2 {
+  font-size: 21px;
+  margin-bottom: 12px;
+  color: #222;
+}
+
+.popup p {
+  color: #777;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.popup button {
+  margin-top: 22px;
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 12px;
+  background: #222;
+  color: white;
+  font-size: 15px;
+  font-weight: bold;
+}
+
 </style>
 </head>
 
 <body>
 
-<div class="container">
-  <h2>ADS EARNING</h2>
+<div class="app">
 
-  <div class="counter-box">
-    <p>TOTAL ADS WATCHED</p>
-    <div id="count">0</div>
+  <div class="logo">ADS COUNTER</div>
+
+  <div class="counter">
+    <div class="counter-label">TOTAL ADS WATCHED</div>
+    <div class="count" id="count">0</div>
   </div>
 
-  <button class="watch-btn" onclick="watchAd()">
-    WATCH ADS
+  <button class="watch-btn" id="watchBtn">
+    ▶ WATCH ADS
   </button>
 
-  <div id="status">Watch ads and increase your count!</div>
+  <div class="status" id="status">
+    Watch ads and increase your count!
+  </div>
+
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="popup">
+    <div class="popup-icon" id="popupIcon"></div>
+    <h2 id="popupTitle"></h2>
+    <p id="popupMessage"></p>
+    <button onclick="closePopup()">CONTINUE</button>
+  </div>
 </div>
 
 <script>
+const tg = window.Telegram?.WebApp;
+
+if (tg) {
+  tg.ready();
+  tg.expand();
+}
+
 const AD_LINK =
 "https://auctionr.org/4/c149d3c21a3e02727feea579b91b0781";
 
 let totalAds = Number(localStorage.getItem("totalAds") || 0);
-let adStartTime = null;
-let adPending = false;
 
-const countDisplay = document.getElementById("count");
-const statusDisplay = document.getElementById("status");
+let pending = sessionStorage.getItem("adPending") === "true";
+let startTime = Number(sessionStorage.getItem("adStartTime") || 0);
+let leftApp = sessionStorage.getItem("leftApp") === "true";
+let processing = false;
+
+const count = document.getElementById("count");
+const status = document.getElementById("status");
+const watchBtn = document.getElementById("watchBtn");
 
 function updateCount() {
-  countDisplay.textContent = totalAds;
+  count.textContent = totalAds;
+}
+
+function showPopup(success) {
+  document.getElementById("overlay").style.display = "flex";
+
+  if (success) {
+    document.getElementById("popupIcon").textContent = "✅";
+    document.getElementById("popupTitle").textContent = "AD COMPLETED!";
+    document.getElementById("popupMessage").textContent =
+      "Congratulations! Your ad count has been increased by +1.";
+  } else {
+    document.getElementById("popupIcon").textContent = "❌";
+    document.getElementById("popupTitle").textContent = "NOT COUNTED";
+    document.getElementById("popupMessage").textContent =
+      "Watch ads minimum 10 seconds. Please try again!";
+  }
+}
+
+function closePopup() {
+  document.getElementById("overlay").style.display = "none";
+}
+
+function clearPending() {
+  pending = false;
+  startTime = 0;
+  leftApp = false;
+
+  sessionStorage.removeItem("adPending");
+  sessionStorage.removeItem("adStartTime");
+  sessionStorage.removeItem("leftApp");
+
+  watchBtn.disabled = false;
 }
 
 function watchAd() {
-  if (adPending) return;
+  if (pending || processing) return;
 
-  adStartTime = Date.now();
-  adPending = true;
+  startTime = Date.now();
+  pending = true;
+  leftApp = false;
 
-  statusDisplay.textContent =
-    "Ad opened! Return after 10 seconds.";
+  sessionStorage.setItem("adPending", "true");
+  sessionStorage.setItem("adStartTime", String(startTime));
+  sessionStorage.setItem("leftApp", "false");
 
-  const adWindow = window.open(AD_LINK, "_blank");
+  watchBtn.disabled = true;
+  status.textContent = "Ad opened. Return after 10 seconds.";
 
-  if (!adWindow) {
-    adPending = false;
-    adStartTime = null;
-    statusDisplay.textContent =
-      "Please allow pop-ups and try again.";
+  try {
+    if (tg && tg.openLink) {
+      tg.openLink(AD_LINK);
+    } else {
+      const link = document.createElement("a");
+      link.href = AD_LINK;
+      link.target = "_blank";
+      link.rel = "noopener noreferrer";
+      document.body.appendChild(link);
+      link.click();
+      link.remove();
+    }
+  } catch (error) {
+    clearPending();
+    status.textContent = "Unable to open ad. Please try again.";
   }
 }
 
-document.addEventListener("visibilitychange", function() {
-  if (document.visibilityState === "visible" && adPending) {
-    const elapsed = (Date.now() - adStartTime) / 1000;
+function markLeftApp() {
+  if (!pending || processing) return;
 
-    if (elapsed >= 10) {
-      totalAds++;
-      localStorage.setItem("totalAds", totalAds);
-      updateCount();
+  leftApp = true;
+  sessionStorage.setItem("leftApp", "true");
+}
 
-      statusDisplay.textContent =
-        "Ad completed! +1 added successfully.";
-    } else {
-      statusDisplay.textContent =
-        "Too early! Minimum 10 seconds required.";
-    }
+function checkAdReturn() {
+  if (!pending || !leftApp || processing) return;
 
-    adPending = false;
-    adStartTime = null;
+  processing = true;
+
+  const elapsed = (Date.now() - startTime) / 1000;
+
+  if (elapsed >= 10) {
+    totalAds++;
+    localStorage.setItem("totalAds", String(totalAds));
+    updateCount();
+
+    clearPending();
+    status.textContent = "Ad completed successfully!";
+    showPopup(true);
+
+  } else {
+    clearPending();
+    status.textContent = "Ad not counted. Minimum 10 seconds required.";
+    showPopup(false);
+  }
+
+  processing = false;
+}
+
+// Detect leaving the app
+document.addEventListener("visibilitychange", () => {
+  if (document.visibilityState === "hidden") {
+    markLeftApp();
+  } else {
+    checkAdReturn();
   }
 });
+
+window.addEventListener("blur", markLeftApp);
+
+window.addEventListener("focus", checkAdReturn);
+
+window.addEventListener("pageshow", checkAdReturn);
+
+// Telegram Mini App lifecycle
+if (tg && tg.onEvent) {
+  tg.onEvent("deactivated", markLeftApp);
+  tg.onEvent("activated", checkAdReturn);
+}
+
+// Restore pending ad after app reload
+if (pending) {
+  watchBtn.disabled = true;
+  status.textContent = "Return from browser to complete your ad.";
+}
+
+watchBtn.addEventListener("click", watchAd);
 
 updateCount();
 </script>
