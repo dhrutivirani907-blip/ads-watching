@@ -1,4 +1,187 @@
 
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ads Counter</title>
+<script src="https://telegram.org/js/telegram-web-app.js"></script>
+
+<style>
+* {
+  margin: 0;
+  padding: 0;
+  box-sizing: border-box;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f3f4f6;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.app {
+  width: 100%;
+  max-width: 390px;
+  text-align: center;
+}
+
+.logo {
+  font-size: 28px;
+  font-weight: 900;
+  color: #222;
+  margin-bottom: 35px;
+}
+
+.counter {
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 22px;
+  padding: 40px 20px;
+  box-shadow: 0 10px 35px rgba(0,0,0,.05);
+}
+
+.counter-label {
+  color: #888;
+  font-size: 14px;
+  font-weight: bold;
+  letter-spacing: 1px;
+}
+
+.count {
+  font-size: 65px;
+  font-weight: 900;
+  color: #222;
+  margin-top: 15px;
+}
+
+.watch-btn {
+  margin-top: 25px;
+  width: 100%;
+  height: 62px;
+  border: none;
+  border-radius: 15px;
+  background: #f5bd35;
+  color: #222;
+  font-size: 18px;
+  font-weight: 900;
+  cursor: pointer;
+}
+
+.watch-btn:disabled {
+  background: #bfc1c5;
+  color: white;
+  cursor: not-allowed;
+}
+
+.status {
+  margin-top: 18px;
+  color: #777;
+  font-size: 14px;
+  min-height: 20px;
+}
+
+.cooldown {
+  margin-top: 15px;
+  background: white;
+  border: 1px solid #e5e7eb;
+  border-radius: 12px;
+  padding: 13px;
+  color: #555;
+  font-weight: bold;
+  display: none;
+}
+
+.overlay {
+  position: fixed;
+  inset: 0;
+  background: rgba(0,0,0,.55);
+  display: none;
+  align-items: center;
+  justify-content: center;
+  padding: 25px;
+  z-index: 1000;
+}
+
+.popup {
+  width: 100%;
+  max-width: 320px;
+  background: white;
+  padding: 30px 20px;
+  border-radius: 22px;
+  text-align: center;
+}
+
+.popup-icon {
+  font-size: 55px;
+  margin-bottom: 15px;
+}
+
+.popup h2 {
+  font-size: 21px;
+  margin-bottom: 12px;
+  color: #222;
+}
+
+.popup p {
+  color: #777;
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.popup button {
+  margin-top: 22px;
+  width: 100%;
+  padding: 14px;
+  border: none;
+  border-radius: 12px;
+  background: #222;
+  color: white;
+  font-size: 15px;
+  font-weight: bold;
+}
+</style>
+</head>
+
+<body>
+
+<div class="app">
+
+  <div class="logo">ADS COUNTER</div>
+
+  <div class="counter">
+    <div class="counter-label">TOTAL ADS WATCHED</div>
+    <div class="count" id="count">0</div>
+  </div>
+
+  <button class="watch-btn" id="watchBtn">
+    ▶ WATCH ADS
+  </button>
+
+  <div class="status" id="status">
+    Watch ads and increase your count!
+  </div>
+
+  <div class="cooldown" id="cooldown">
+    🔒 PLEASE WAIT: <span id="timer">00:10</span>
+  </div>
+
+</div>
+
+<div class="overlay" id="overlay">
+  <div class="popup">
+    <div class="popup-icon" id="popupIcon"></div>
+    <h2 id="popupTitle"></h2>
+    <p id="popupMessage"></p>
+    <button onclick="closePopup()">CONTINUE</button>
+  </div>
+</div>
+
+<script>
 const tg = window.Telegram?.WebApp;
 
 if (tg) {
@@ -6,19 +189,27 @@ if (tg) {
   tg.expand();
 }
 
-const AD_LINK = "https://auctionr.org/4/c149d3c21a3e02727feea579b91b0781";
+const AD_LINK =
+"https://auctionr.org/4/c149d3c21a3e02727feea579b91b0781";
+
+const MIN_AD_TIME = 10;
+const NORMAL_COOLDOWN = 10;
+const BIG_COOLDOWN = 60;
 
 let totalAds = Number(localStorage.getItem("totalAds") || 0);
 let pending = sessionStorage.getItem("adPending") === "true";
 let startTime = Number(sessionStorage.getItem("adStartTime") || 0);
 let leftApp = sessionStorage.getItem("leftApp") === "true";
+
+let cooldownEnd = Number(localStorage.getItem("cooldownEnd") || 0);
 let processing = false;
-let cooldownUntil = Number(localStorage.getItem("cooldownUntil") || 0);
-let cooldownInterval = null;
+let timerInterval = null;
 
 const count = document.getElementById("count");
 const status = document.getElementById("status");
 const watchBtn = document.getElementById("watchBtn");
+const cooldownBox = document.getElementById("cooldown");
+const timerDisplay = document.getElementById("timer");
 
 function updateCount() {
   count.textContent = totalAds;
@@ -27,16 +218,17 @@ function updateCount() {
 function showPopup(success) {
   document.getElementById("overlay").style.display = "flex";
 
-  document.getElementById("popupIcon").textContent =
-    success ? "✅" : "❌";
-
-  document.getElementById("popupTitle").textContent =
-    success ? "AD COMPLETED!" : "NOT COUNTED";
-
-  document.getElementById("popupMessage").textContent =
-    success
-      ? "Congratulations! +1 Ad Count added successfully."
-      : "Watch ads minimum 10 seconds. Please try again!";
+  if (success) {
+    document.getElementById("popupIcon").textContent = "✅";
+    document.getElementById("popupTitle").textContent = "AD COMPLETED!";
+    document.getElementById("popupMessage").textContent =
+      "Congratulations! Your ad count has increased by +1.";
+  } else {
+    document.getElementById("popupIcon").textContent = "❌";
+    document.getElementById("popupTitle").textContent = "NOT COUNTED";
+    document.getElementById("popupMessage").textContent =
+      "Watch ads minimum 10 seconds. Please try again!";
+  }
 }
 
 function closePopup() {
@@ -54,41 +246,55 @@ function clearPending() {
 }
 
 function startCooldown(seconds) {
-  cooldownUntil = Date.now() + seconds * 1000;
-  localStorage.setItem("cooldownUntil", String(cooldownUntil));
-  updateCooldown();
+  cooldownEnd = Date.now() + seconds * 1000;
+  localStorage.setItem("cooldownEnd", String(cooldownEnd));
+  runCooldown();
 }
 
-function updateCooldown() {
-  clearInterval(cooldownInterval);
+function runCooldown() {
+  if (timerInterval) {
+    clearInterval(timerInterval);
+  }
 
   function tick() {
     const remaining = Math.max(
       0,
-      Math.ceil((cooldownUntil - Date.now()) / 1000)
+      Math.ceil((cooldownEnd - Date.now()) / 1000)
     );
 
     if (remaining > 0) {
       watchBtn.disabled = true;
-      watchBtn.textContent = `🔒 WAIT ${remaining}s`;
-      status.textContent = "Please wait before watching next ad.";
-    } else {
-      clearInterval(cooldownInterval);
-      cooldownUntil = 0;
-      localStorage.removeItem("cooldownUntil");
+      cooldownBox.style.display = "block";
 
+      const minutes = String(Math.floor(remaining / 60)).padStart(2, "0");
+      const seconds = String(remaining % 60).padStart(2, "0");
+
+      timerDisplay.textContent = minutes + ":" + seconds;
+      status.textContent = "Cooldown active. Please wait.";
+    } else {
+      clearInterval(timerInterval);
+      timerInterval = null;
+
+      cooldownBox.style.display = "none";
       watchBtn.disabled = false;
-      watchBtn.textContent = "▶ WATCH ADS";
       status.textContent = "You can watch your next ad now!";
+
+      localStorage.removeItem("cooldownEnd");
+      cooldownEnd = 0;
     }
   }
 
   tick();
-  cooldownInterval = setInterval(tick, 1000);
+  timerInterval = setInterval(tick, 250);
 }
 
 function watchAd() {
-  if (pending || processing || Date.now() < cooldownUntil) return;
+  if (pending || processing) return;
+
+  if (cooldownEnd > Date.now()) {
+    runCooldown();
+    return;
+  }
 
   startTime = Date.now();
   pending = true;
@@ -134,30 +340,32 @@ function checkAdReturn() {
 
   const elapsed = (Date.now() - startTime) / 1000;
 
-  if (elapsed >= 10) {
+  if (elapsed >= MIN_AD_TIME) {
     totalAds++;
+
     localStorage.setItem("totalAds", String(totalAds));
     updateCount();
 
     clearPending();
 
-    showPopup(true);
-
-    // Every 10th ad: 60 seconds cooldown
-    // Other ads: 10 seconds cooldown
     if (totalAds % 10 === 0) {
-      startCooldown(60);
+      status.textContent = "10 ads completed! 1 minute break.";
+      showPopup(true);
+      startCooldown(BIG_COOLDOWN);
     } else {
-      startCooldown(10);
+      status.textContent = "Ad completed! +1 added.";
+      showPopup(true);
+      startCooldown(NORMAL_COOLDOWN);
     }
 
   } else {
     clearPending();
 
-    showPopup(false);
-    watchBtn.disabled = false;
-    watchBtn.textContent = "▶ WATCH ADS";
     status.textContent = "Ad not counted. Minimum 10 seconds required.";
+    showPopup(false);
+
+    // No cooldown for an unsuccessful ad.
+    watchBtn.disabled = false;
   }
 
   processing = false;
@@ -187,6 +395,12 @@ updateCount();
 if (pending) {
   watchBtn.disabled = true;
   status.textContent = "Return from browser to complete your ad.";
+} else if (cooldownEnd > Date.now()) {
+  runCooldown();
 } else {
-  updateCooldown();
+  localStorage.removeItem("cooldownEnd");
 }
+</script>
+
+</body>
+</html>
