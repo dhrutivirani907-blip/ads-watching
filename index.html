@@ -1,0 +1,160 @@
+
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Ads Counter</title>
+
+<style>
+* {
+  box-sizing: border-box;
+  margin: 0;
+  padding: 0;
+}
+
+body {
+  font-family: Arial, sans-serif;
+  background: #f3f4f6;
+  min-height: 100vh;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  padding: 20px;
+}
+
+.container {
+  width: 100%;
+  max-width: 380px;
+  text-align: center;
+}
+
+h2 {
+  color: #222;
+  margin-bottom: 25px;
+  font-size: 25px;
+}
+
+.counter-box {
+  background: white;
+  border-radius: 20px;
+  padding: 35px 20px;
+  box-shadow: 0 8px 30px rgba(0,0,0,0.06);
+  border: 1px solid #e5e7eb;
+}
+
+.counter-box p {
+  color: #777;
+  font-size: 15px;
+  margin-bottom: 12px;
+}
+
+#count {
+  font-size: 55px;
+  font-weight: 800;
+  color: #222;
+}
+
+.watch-btn {
+  width: 100%;
+  margin-top: 22px;
+  padding: 18px;
+  border: none;
+  border-radius: 14px;
+  background: #f5bd35;
+  color: #222;
+  font-size: 17px;
+  font-weight: bold;
+  cursor: pointer;
+}
+
+.watch-btn:active {
+  transform: scale(0.98);
+}
+
+#status {
+  margin-top: 18px;
+  font-size: 14px;
+  color: #777;
+  min-height: 20px;
+}
+</style>
+</head>
+
+<body>
+
+<div class="container">
+  <h2>ADS EARNING</h2>
+
+  <div class="counter-box">
+    <p>TOTAL ADS WATCHED</p>
+    <div id="count">0</div>
+  </div>
+
+  <button class="watch-btn" onclick="watchAd()">
+    WATCH ADS
+  </button>
+
+  <div id="status">Watch ads and increase your count!</div>
+</div>
+
+<script>
+const AD_LINK =
+"https://auctionr.org/4/c149d3c21a3e02727feea579b91b0781";
+
+let totalAds = Number(localStorage.getItem("totalAds") || 0);
+let adStartTime = null;
+let adPending = false;
+
+const countDisplay = document.getElementById("count");
+const statusDisplay = document.getElementById("status");
+
+function updateCount() {
+  countDisplay.textContent = totalAds;
+}
+
+function watchAd() {
+  if (adPending) return;
+
+  adStartTime = Date.now();
+  adPending = true;
+
+  statusDisplay.textContent =
+    "Ad opened! Return after 10 seconds.";
+
+  const adWindow = window.open(AD_LINK, "_blank");
+
+  if (!adWindow) {
+    adPending = false;
+    adStartTime = null;
+    statusDisplay.textContent =
+      "Please allow pop-ups and try again.";
+  }
+}
+
+document.addEventListener("visibilitychange", function() {
+  if (document.visibilityState === "visible" && adPending) {
+    const elapsed = (Date.now() - adStartTime) / 1000;
+
+    if (elapsed >= 10) {
+      totalAds++;
+      localStorage.setItem("totalAds", totalAds);
+      updateCount();
+
+      statusDisplay.textContent =
+        "Ad completed! +1 added successfully.";
+    } else {
+      statusDisplay.textContent =
+        "Too early! Minimum 10 seconds required.";
+    }
+
+    adPending = false;
+    adStartTime = null;
+  }
+});
+
+updateCount();
+</script>
+
+</body>
+</html>
